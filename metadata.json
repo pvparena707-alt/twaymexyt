@@ -1,0 +1,8 @@
+{
+  "name": "TwaymexYT Creator Hub & Bloxd.io Tools",
+  "description": "An interactive gamer portfolio, custom crosshair designer, click-speed aim trainer, and gameplay tutorial reference for Bloxd.io fans.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

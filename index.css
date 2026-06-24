@@ -1,0 +1,468 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Target, Zap, Trophy, Play, RotateCcw, AlertTriangle, Sparkles, CircleDot } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+
+export default function PracticeArena() {
+  const [activeMode, setActiveMode] = useState<'cps' | 'aim'>('cps');
+
+  // CPS States
+  const [cpsDuration, setCpsDuration] = useState<5 | 10 | 15>(10);
+  const [cpsClicks, setCpsClicks] = useState<number[]>([]); // click timestamps
+  const [cpsClickCount, setCpsClickCount] = useState(0);
+  const [cpsState, setCpsState] = useState<'idle' | 'running' | 'finished'>('idle');
+  const [cpsTimeLeft, setCpsTimeLeft] = useState(10);
+  const [cpsHighScore, setCpsHighScore] = useState<number>(() => {
+    return Number(localStorage.getItem('twaymex_cps_highscore') || '0');
+  });
+
+  // Aim Trainer States
+  const [aimState, setAimState] = useState<'idle' | 'running' | 'finished'>('idle');
+  const [aimTimeLeft, setAimTimeLeft] = useState(20);
+  const [aimScore, setAimScore] = useState(0);
+  const [aimTotalClicks, setAimTotalClicks] = useState(0);
+  const [aimTargetIndex, setAimTargetIndex] = useState<number | null>(null);
+  const [aimHighScore, setAimHighScore] = useState<number>(() => {
+    return Number(localStorage.getItem('twaymex_aim_highscore') || '0');
+  });
+
+  const cpsIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const aimIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Clean timers on unmount
+  useEffect(() => {
+    return () => {
+      if (cpsIntervalRef.current) clearInterval(cpsIntervalRef.current);
+      if (aimIntervalRef.current) clearInterval(aimIntervalRef.current);
+    };
+  }, []);
+
+  // --- CPS Logic ---
+  const startCps = () => {
+    setCpsState('running');
+    setCpsClickCount(0);
+    setCpsClicks([]);
+    setCpsTimeLeft(cpsDuration);
+
+    const startTime = Date.now();
+    cpsIntervalRef.current = setInterval(() => {
+      const elapsed = (Date.now() - startTime) / 1000;
+      const remaining = Math.max(0, cpsDuration - elapsed);
+      setCpsTimeLeft(remaining);
+
+      if (remaining <= 0) {
+        if (cpsIntervalRef.current) clearInterval(cpsIntervalRef.current);
+        setCpsState('finished');
+      }
+    }, 50);
+  };
+
+  const handleCpsClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (cpsState === 'idle') {
+      startCps();
+    }
+    if (cpsState === 'running') {
+      setCpsClickCount(prev => prev + 1);
+      setCpsClicks(prev => [...prev, Date.now()]);
+    }
+  };
+
+  const resetCps = () => {
+    if (cpsIntervalRef.current) clearInterval(cpsIntervalRef.current);
+    setCpsState('idle');
+    setCpsClickCount(0);
+    setCpsTimeLeft(cpsDuration);
+  };
+
+  // Update CPS high score
+  useEffect(() => {
+    if (cpsState === 'finished') {
+      const finalCps = Number((cpsClickCount / cpsDuration).toFixed(2));
+      if (finalCps > cpsHighScore) {
+        setCpsHighScore(finalCps);
+        localStorage.setItem('twaymex_cps_highscore', String(finalCps));
+      }
+    }
+  }, [cpsState, cpsClickCount, cpsDuration, cpsHighScore]);
+
+  // Calculate live CPS
+  const getLiveCps = () => {
+    if (cpsState === 'idle') return 0;
+    if (cpsState === 'finished') return Number((cpsClickCount / cpsDuration).toFixed(1));
+    
+    // Live CPS based on clicks in last 1 second
+    const now = Date.now();
+    const oneSecAgo = now - 1000;
+    const clicksInLastSec = cpsClicks.filter(t => t > oneSecAgo).length;
+    return clicksInLastSec;
+  };
+
+  const getCpsRank = (cpsVal: number) => {
+    if (cpsVal < 4) return { title: 'Slow Turtle 🐢', color: 'text-zinc-500' };
+    if (cpsVal < 7) return { title: 'Standard Player 🛡️', color: 'text-blue-400' };
+    if (cpsVal < 10) return { title: 'Jitter Clicker ⚡', color: 'text-purple-400' };
+    if (cpsVal < 14) return { title: 'Butterfly King 🦋', color: 'text-pink-400 font-extrabold' };
+    return { title: 'GOD CLICKER! 👑', color: 'text-red-500 font-black animate-pulse' };
+  };
+
+  // --- Aim Trainer Logic ---
+  const spawnTarget = () => {
+    let nextIdx;
+    do {
+      nextIdx = Math.floor(Math.random() * 9);
+    } while (nextIdx === aimTargetIndex);
+    setAimTargetIndex(nextIdx);
+  };
+
+  const startAim = () => {
+    setAimState('running');
+    setAimScore(0);
+    setAimTotalClicks(0);
+    setAimTimeLeft(20);
+    spawnTarget();
+
+    const startTime = Date.now();
+    aimIntervalRef.current = setInterval(() => {
+      const elapsed = (Date.now() - startTime) / 1000;
+      const remaining = Math.max(0, 20 - elapsed);
+      setAimTimeLeft(remaining);
+
+      if (remaining <= 0) {
+        if (aimIntervalRef.current) clearInterval(aimIntervalRef.current);
+        setAimState('finished');
+        setAimTargetIndex(null);
+      }
+    }, 100);
+  };
+
+  const handleGridClick = (idx: number) => {
+    if (aimState !== 'running') return;
+    setAimTotalClicks(prev => prev + 1);
+
+    if (idx === aimTargetIndex) {
+      setAimScore(prev => prev + 1);
+      spawnTarget();
+    }
+  };
+
+  const handleEmptyClick = () => {
+    if (aimState !== 'running') return;
+    setAimTotalClicks(prev => prev + 1);
+  };
+
+  const resetAim = () => {
+    if (aimIntervalRef.current) clearInterval(aimIntervalRef.current);
+    setAimState('idle');
+    setAimScore(0);
+    setAimTotalClicks(0);
+    setAimTimeLeft(20);
+    setAimTargetIndex(null);
+  };
+
+  // Update Aim Highscore
+  useEffect(() => {
+    if (aimState === 'finished') {
+      if (aimScore > aimHighScore) {
+        setAimHighScore(aimScore);
+        localStorage.setItem('twaymex_aim_highscore', String(aimScore));
+      }
+    }
+  }, [aimState, aimScore, aimHighScore]);
+
+  const getAimAccuracy = () => {
+    if (aimTotalClicks === 0) return 100;
+    return Math.round((aimScore / aimTotalClicks) * 100);
+  };
+
+  return (
+    <div className="space-y-6" id="practice-arena">
+      {/* Mode Selectors */}
+      <div className="flex gap-4 border-b border-zinc-800 pb-4">
+        <button
+          onClick={() => { setActiveMode('cps'); resetAim(); }}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition ${
+            activeMode === 'cps'
+              ? 'bg-red-600 text-white'
+              : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Zap size={16} />
+          CPS Test Trainer
+        </button>
+        <button
+          onClick={() => { setActiveMode('aim'); resetCps(); }}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition ${
+            activeMode === 'aim'
+              ? 'bg-blue-600 text-white'
+              : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Target size={16} />
+          Aim Reflex Trainer
+        </button>
+      </div>
+
+      {/* CPS Click Speed Content */}
+      {activeMode === 'cps' && (
+        <div className="grid md:grid-cols-12 gap-8" id="cps-trainer">
+          {/* Controls Column */}
+          <div className="md:col-span-4 space-y-6 bg-zinc-900/20 rounded-xl border border-zinc-800 p-5">
+            <h3 className="text-lg font-bold text-white flex items-center gap-2">
+              <Zap size={18} className="text-red-500" />
+              CPS Configuration
+            </h3>
+
+            {/* Duration Select */}
+            <div className="space-y-2">
+              <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Duration Settings</label>
+              <div className="grid grid-cols-3 gap-2">
+                {([5, 10, 15] as const).map((duration) => (
+                  <button
+                    key={duration}
+                    disabled={cpsState === 'running'}
+                    onClick={() => {
+                      setCpsDuration(duration);
+                      setCpsTimeLeft(duration);
+                    }}
+                    className={`py-2 text-xs font-mono font-bold rounded-lg border transition ${
+                      cpsDuration === duration
+                        ? 'bg-red-600/10 border-red-500 text-red-400'
+                        : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                    } disabled:opacity-50`}
+                  >
+                    {duration} Sec
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Highscore Info */}
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-2">
+              <p className="text-xs text-zinc-500 uppercase font-bold tracking-wider flex items-center gap-1.5">
+                <Trophy size={14} className="text-yellow-500" />
+                Your CPS Personal Best
+              </p>
+              <p className="text-3xl font-black text-white font-mono">
+                {cpsHighScore} <span className="text-xs text-zinc-400 font-bold">clicks/sec</span>
+              </p>
+            </div>
+
+            {/* Pro Tip */}
+            <div className="text-xs text-zinc-400 leading-relaxed bg-zinc-900/40 p-4 rounded-lg border border-zinc-800/60">
+              <span className="font-bold text-red-400">Pro Tip:</span> In Bloxd.io, clicking over <span className="font-semibold text-white">8 CPS</span> lets you easily stack knockback, reducing your opponent's momentum. Try butterfly clicking!
+            </div>
+          </div>
+
+          {/* Interactive Tap Sandbox */}
+          <div className="md:col-span-8 flex flex-col gap-4">
+            <div className="flex justify-between items-center bg-zinc-900/40 border border-zinc-800 p-4 rounded-xl">
+              <div>
+                <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Timer</p>
+                <p className="text-2xl font-black text-white font-mono">{cpsTimeLeft.toFixed(1)}s</p>
+              </div>
+              <div className="text-center">
+                <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Clicks Count</p>
+                <p className="text-2xl font-black text-white font-mono">{cpsClickCount}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Live CPS</p>
+                <p className="text-2xl font-black text-red-500 font-mono">{getLiveCps()}</p>
+              </div>
+            </div>
+
+            {/* Dynamic Click Zone */}
+            <div 
+              onMouseDown={handleCpsClick}
+              className={`relative h-80 rounded-2xl border-2 cursor-pointer flex flex-col items-center justify-center select-none transition-all duration-150 ${
+                cpsState === 'running'
+                  ? 'border-red-500 bg-red-950/10 active:scale-[0.99] active:bg-red-950/20'
+                  : 'border-zinc-800 bg-zinc-900/10 hover:border-zinc-700 hover:bg-zinc-900/20'
+              }`}
+            >
+              {cpsState === 'idle' && (
+                <div className="text-center space-y-3 pointer-events-none p-6">
+                  <div className="h-14 w-14 rounded-full bg-red-600/10 border border-red-500/20 flex items-center justify-center mx-auto text-red-500 animate-bounce">
+                    <CircleDot size={28} />
+                  </div>
+                  <h4 className="text-lg font-bold text-white">Ready to test your fingers?</h4>
+                  <p className="text-xs text-zinc-500">Tap or click anywhere inside this box to begin the timer!</p>
+                </div>
+              )}
+
+              {cpsState === 'running' && (
+                <div className="text-center space-y-1 pointer-events-none">
+                  <p className="text-4xl font-black text-red-500 animate-pulse font-mono">{cpsClickCount}</p>
+                  <p className="text-xs uppercase font-bold tracking-widest text-zinc-400">CLICK CLICKS CLICK!</p>
+                </div>
+              )}
+
+              {cpsState === 'finished' && (
+                <div className="text-center space-y-4 p-6">
+                  <div className="space-y-1">
+                    <p className="text-xs uppercase font-bold tracking-widest text-zinc-500">Practice Completed</p>
+                    <p className="text-5xl font-black text-white font-mono">
+                      {(cpsClickCount / cpsDuration).toFixed(2)} <span className="text-lg text-zinc-400">CPS</span>
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs text-zinc-400">Rank Achieved:</p>
+                    <p className={`text-lg font-black ${getCpsRank(cpsClickCount / cpsDuration).color}`}>
+                      {getCpsRank(cpsClickCount / cpsDuration).title}
+                    </p>
+                  </div>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); resetCps(); }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-300 hover:text-white hover:bg-zinc-700 transition"
+                  >
+                    <RotateCcw size={12} />
+                    Try Again
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Aim Trainer Content */}
+      {activeMode === 'aim' && (
+        <div className="grid md:grid-cols-12 gap-8" id="aim-trainer">
+          {/* Stats Column */}
+          <div className="md:col-span-4 space-y-6 bg-zinc-900/20 rounded-xl border border-zinc-800 p-5">
+            <h3 className="text-lg font-bold text-white flex items-center gap-2">
+              <Target size={18} className="text-blue-500" />
+              Aim Performance
+            </h3>
+
+            {/* Highscore Info */}
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-2">
+              <p className="text-xs text-zinc-500 uppercase font-bold tracking-wider flex items-center gap-1.5">
+                <Trophy size={14} className="text-yellow-500" />
+                Target Hit Record
+              </p>
+              <p className="text-3xl font-black text-white font-mono">
+                {aimHighScore} <span className="text-xs text-zinc-400 font-bold">hits</span>
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-zinc-400 font-medium">Hits Score</span>
+                <span className="font-mono text-white font-bold">{aimScore}</span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-zinc-400 font-medium">Accuracy</span>
+                <span className="font-mono text-white font-bold">{getAimAccuracy()}%</span>
+              </div>
+            </div>
+
+            {/* Pro Tip */}
+            <div className="text-xs text-zinc-400 leading-relaxed bg-zinc-900/40 p-4 rounded-lg border border-zinc-800/60">
+              <span className="font-bold text-blue-400">Aim Guidance:</span> Lock your wrists and pivot with your arm for steady crosshair placements. Aim is more critical than raw click speed!
+            </div>
+          </div>
+
+          {/* Voxel target grid */}
+          <div className="md:col-span-8 flex flex-col gap-4">
+            <div className="flex justify-between items-center bg-zinc-900/40 border border-zinc-800 p-4 rounded-xl">
+              <div>
+                <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Remaining Time</p>
+                <p className="text-2xl font-black text-white font-mono">{aimTimeLeft.toFixed(1)}s</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-zinc-500 uppercase font-bold tracking-wider">Targets Hit</p>
+                <p className="text-2xl font-black text-blue-400 font-mono">{aimScore}</p>
+              </div>
+            </div>
+
+            {/* Grid display or welcome */}
+            {aimState === 'idle' && (
+              <div className="h-80 rounded-2xl border border-zinc-800 bg-zinc-900/10 flex flex-col items-center justify-center text-center p-6 space-y-4">
+                <div className="h-14 w-14 rounded-full bg-blue-600/10 border border-blue-500/20 flex items-center justify-center mx-auto text-blue-500 animate-pulse">
+                  <Target size={28} />
+                </div>
+                <div className="space-y-1">
+                  <h4 className="text-lg font-bold text-white">Voxel Aim Sandbox</h4>
+                  <p className="text-xs text-zinc-500">Hit the red target blocks that appear in the 3x3 grid as fast as possible!</p>
+                </div>
+                <button
+                  onClick={startAim}
+                  className="inline-flex items-center gap-1.5 px-6 py-3 rounded-xl bg-blue-600 text-sm font-bold text-white hover:bg-blue-500 transition-all hover:scale-[1.03]"
+                >
+                  <Play size={14} fill="currentColor" />
+                  Start Training
+                </button>
+              </div>
+            )}
+
+            {aimState === 'running' && (
+              <div 
+                onClick={handleEmptyClick}
+                className="grid grid-cols-3 gap-3 h-80 w-full p-4 rounded-2xl border border-zinc-800 bg-zinc-950 shadow-inner"
+              >
+                {Array.from({ length: 9 }).map((_, idx) => {
+                  const isActive = idx === aimTargetIndex;
+                  return (
+                    <div
+                      key={idx}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleGridClick(idx);
+                      }}
+                      className={`relative rounded-xl border border-zinc-900 flex items-center justify-center transition-all cursor-crosshair overflow-hidden ${
+                        isActive 
+                          ? 'bg-red-600/90 border-red-500 shadow-lg shadow-red-900/30 ring-4 ring-red-500/20 scale-[0.98]' 
+                          : 'bg-zinc-900/40 hover:bg-zinc-900/70'
+                      }`}
+                    >
+                      {isActive && (
+                        <div className="absolute inset-0 flex flex-col justify-between p-2">
+                          {/* Blocky pattern elements inside target block */}
+                          <div className="flex justify-between opacity-35">
+                            <div className="w-2.5 h-2.5 bg-white rounded-xs" />
+                            <div className="w-2.5 h-2.5 bg-white rounded-xs" />
+                          </div>
+                          <div className="flex justify-center">
+                            <div className="w-3.5 h-3.5 bg-black/40 rounded-xs animate-ping" />
+                          </div>
+                          <div className="flex justify-between opacity-35">
+                            <div className="w-2.5 h-2.5 bg-white rounded-xs" />
+                            <div className="w-2.5 h-2.5 bg-white rounded-xs" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {aimState === 'finished' && (
+              <div className="h-80 rounded-2xl border border-zinc-800 bg-zinc-900/10 flex flex-col items-center justify-center text-center p-6 space-y-4">
+                <div className="space-y-1">
+                  <p className="text-xs uppercase font-bold tracking-widest text-zinc-500">Reflex Score</p>
+                  <p className="text-5xl font-black text-white font-mono">
+                    {aimScore} <span className="text-lg text-zinc-400">Hits</span>
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs text-zinc-400">Accuracy rate achieved:</p>
+                  <p className="text-lg font-black text-emerald-400 font-mono">
+                    {getAimAccuracy()}%
+                  </p>
+                </div>
+                <button
+                  onClick={resetAim}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-300 hover:text-white hover:bg-zinc-700 transition"
+                >
+                  <RotateCcw size={12} />
+                  Practice Again
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
